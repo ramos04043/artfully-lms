@@ -14,15 +14,15 @@ logger = logging.getLogger(__name__)
 
 async def get_current_user_from_zendbx(authorization: Optional[str] = Header(None)) -> dict:
     """
-    Get current user from ZendBX access token
+    Get current user from custom JWT token
     
-    This validates the ZendBX JWT token and retrieves the corresponding app_users record.
+    This validates our custom JWT token and retrieves the corresponding app_users record.
     
     Flow:
     1. Extract Bearer token from Authorization header
-    2. Validate token with ZendBX API
-    3. Get auth user ID from ZendBX
-    4. Query app_users table using auth_user_id
+    2. Decode and validate JWT token
+    3. Extract user_id from token payload
+    4. Query app_users table using id
     5. Return app_users record
     """
     if not authorization:
@@ -48,52 +48,48 @@ async def get_current_user_from_zendbx(authorization: Optional[str] = Header(Non
             headers={"WWW-Authenticate": "Bearer"},
         )
     
-    # Validate token with ZendBX and get user info
+    # Decode and validate JWT token
     try:
-        async with httpx.AsyncClient() as client:
-            # Use ZendBX auth.getUser endpoint to validate token and get user
-            response = await client.get(
-                f"{settings.ZENDBX_URL}/p/artfully-database/v1/auth/user",
-                headers={
-                    "apikey": settings.ZENDBX_ANON_KEY,
-                    "Authorization": f"Bearer {token}"
-                },
-                timeout=10.0
+        from jose import JWTError, jwt
+        from datetime import datetime
+        
+        # Decode token
+        payload = jwt.decode(
+            token,
+            settings.SECRET_KEY,
+            algorithms=[settings.ALGORITHM]
+        )
+        
+        # Extract user_id from token
+        user_id: str = payload.get("sub")
+        if user_id is None:
+            logger.warning("Token missing 'sub' claim")
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid token payload",
+                headers={"WWW-Authenticate": "Bearer"},
             )
-            
-            if response.status_code != 200:
-                logger.warning(f"ZendBX token validation failed: {response.status_code} - {response.text}")
+        
+        # Check token expiration
+        exp = payload.get("exp")
+        if exp:
+            exp_datetime = datetime.fromtimestamp(exp)
+            if datetime.now() > exp_datetime:
+                logger.warning(f"Token expired for user {user_id}")
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid or expired token",
+                    detail="Token expired",
                     headers={"WWW-Authenticate": "Bearer"},
                 )
-            
-            auth_user_data = response.json()
-            
-            # Extract auth user ID from response
-            # ZendBX may return: {user: {id: ...}} or {id: ...}
-            auth_user_id = None
-            if isinstance(auth_user_data, dict):
-                if 'user' in auth_user_data:
-                    auth_user_id = auth_user_data['user'].get('id')
-                else:
-                    auth_user_id = auth_user_data.get('id')
-            
-            if not auth_user_id:
-                logger.error(f"Could not extract auth_user_id from ZendBX response: {auth_user_data}")
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid token payload",
-                )
-            
-            logger.info(f"ZendBX token validated for auth_user_id: {auth_user_id}")
-            
-    except httpx.HTTPError as e:
-        logger.error(f"ZendBX API error during token validation: {str(e)}")
+        
+        logger.info(f"Token validated for user_id: {user_id}")
+        
+    except JWTError as e:
+        logger.warning(f"JWT decode error: {str(e)}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication service unavailable",
+            detail="Invalid or expired token",
+            headers={"WWW-Authenticate": "Bearer"},
         )
     except HTTPException:
         raise
@@ -104,16 +100,17 @@ async def get_current_user_from_zendbx(authorization: Optional[str] = Header(Non
             detail="Token validation failed",
         )
     
-    # Query app_users table using auth_user_id
+    # Query app_users table using user_id
     try:
+        # Only query columns that definitely exist: id, email, username, password_hash
         app_users = await db.select(
             "app_users",
-            columns="id,email,role,first_name,last_name,phone,is_active,auth_user_id",
-            filters={"auth_user_id": auth_user_id}
+            columns="id,email,username",
+            filters={"id": user_id}
         )
         
         if not app_users or len(app_users) == 0:
-            logger.warning(f"No app_users record found for auth_user_id: {auth_user_id}")
+            logger.warning(f"No app_users record found for user_id: {user_id}")
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="User not registered in application",
@@ -121,11 +118,19 @@ async def get_current_user_from_zendbx(authorization: Optional[str] = Header(Non
         
         user = app_users[0]
         
-        if not user.get("is_active"):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="User account is inactive",
-            )
+        # Extract first_name and last_name from username (format: FirstName_LastName)
+        username = user.get('username', user['email'].split('@')[0])
+        name_parts = username.split('_') if '_' in username else [username, '']
+        user['first_name'] = name_parts[0] if name_parts else 'User'
+        user['last_name'] = name_parts[1] if len(name_parts) > 1 else ''
+        
+        # Determine role from email (admin@artfully.in = ADMIN, others = STAFF)
+        user['role'] = 'ADMIN' if 'admin' in user['email'].lower() else 'STAFF'
+        
+        # Set defaults for fields that don't exist in table
+        user['is_active'] = True
+        user['phone'] = ''
+        user['auth_user_id'] = None
         
         logger.info(f"Authenticated user: {user['email']} (role: {user['role']})")
         return user

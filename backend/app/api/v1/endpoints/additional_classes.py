@@ -20,7 +20,7 @@ class AdditionalClassAssignment(BaseModel):
     id: str
     student_id: str
     student_first_name: str
-    student_last_name: str
+    student_last_name: Optional[str] = None
     batch_id: str
     batch_name: str
     batch_day: str
@@ -47,7 +47,7 @@ class BatchStudentsList(BaseModel):
     """Student in a batch with additional class indicator"""
     student_id: str
     first_name: str
-    last_name: str
+    last_name: Optional[str] = None
     is_additional_class: bool
 
 

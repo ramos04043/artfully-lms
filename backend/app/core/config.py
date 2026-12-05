@@ -31,6 +31,14 @@ class Settings(BaseSettings):
     ZENDBX_SERVICE_KEY: str
     DATABASE_URL: str = ""  # Optional - only needed if using direct PostgreSQL connection
     
+    @field_validator('ZENDBX_ANON_KEY', 'ZENDBX_SERVICE_KEY', mode='before')
+    @classmethod
+    def strip_zendbx_keys(cls, v):
+        """Strip whitespace and newlines from ZendBX keys"""
+        if isinstance(v, str):
+            return v.strip()
+        return v
+    
     # CORS
     CORS_ORIGINS: Union[List[str], str] = ["http://localhost:3000", "http://localhost:5173"]
     ALLOWED_HOSTS: List[str] = ["localhost", "127.0.0.1", "artfully-lms-api.onrender.com", "*.onrender.com"]

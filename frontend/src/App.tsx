@@ -40,6 +40,7 @@ import NotificationsPage from '@/pages/admin/notifications/notifications-page'
 import StaffManagementPage from '@/pages/admin/staff/staff-management-page'
 import TasksPage from '@/pages/admin/tasks/tasks-page'
 import SettingsPage from '@/pages/admin/settings/settings-page'
+import BackupPage from '@/pages/admin/backup/backup-page'
 
 // Staff Pages
 import StaffToday from '@/pages/staff/staff-today'
@@ -126,6 +127,7 @@ function App() {
                   <Route path="/notifications" element={<NotificationsPage />} />
                   <Route path="/staff" element={<StaffManagementPage />} />
                   <Route path="/tasks" element={<TasksPage />} />
+                  <Route path="/backup" element={<BackupPage />} />
                   <Route path="/settings" element={<SettingsPage />} />
                 </Routes>
               </AdminLayout>
