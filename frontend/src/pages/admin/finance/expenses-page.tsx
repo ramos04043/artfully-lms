@@ -357,28 +357,33 @@ export default function ExpensesPage() {
 
       if (!response.ok) {
         const errorData = await response.json()
+        
+        // If already voided, don't show error - just refresh
+        if (errorData.detail && errorData.detail.includes('already voided')) {
+          console.log('Expense already voided, refreshing data...')
+          setExpenseToDelete(null)
+          await loadData()
+          return
+        }
+        
         throw new Error(errorData.detail || 'Failed to void expense')
       }
 
       const result = await response.json()
 
+      // Remove the expense from local state immediately for instant UI update
+      setExpenses(prevExpenses => prevExpenses.filter(e => e.id !== expenseToDelete))
+      
       setSuccess(`Expense voided successfully!`)
       setExpenseToDelete(null)
+      
+      // Reload data in background to sync with server
       await loadData()
+      
       setTimeout(() => setSuccess(''), 5000)
     } catch (err: any) {
       console.error('Error voiding expense:', err)
-      const errorMessage = err.message || 'Failed to void expense'
-      
-      // If already voided, reload data to sync UI and clear the pending delete
-      if (errorMessage.includes('already voided')) {
-        setExpenseToDelete(null)
-        setError('This expense was already voided. Refreshing data...')
-        await loadData()
-        setTimeout(() => setError(''), 3000)
-      } else {
-        setError(errorMessage)
-      }
+      setError(err.message || 'Failed to void expense')
     } finally {
       setSaving(false)
     }
