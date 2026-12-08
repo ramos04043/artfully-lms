@@ -95,7 +95,7 @@ export default function BackupPage() {
     try {
       const token = localStorage.getItem('zendbx_token')
       if (!token) {
-        throw new Error('Authentication required')
+        throw new Error('Please log in to access backup features')
       }
 
       const response = await fetch(`${API_URL}/api/backup/info`, {
@@ -103,6 +103,10 @@ export default function BackupPage() {
           'Authorization': `Bearer ${token}`
         }
       })
+
+      if (response.status === 401) {
+        throw new Error('Session expired - please log in again')
+      }
 
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({ detail: 'Failed to load backup info' }))
@@ -129,6 +133,11 @@ export default function BackupPage() {
         }
       })
 
+      if (response.status === 401) {
+        console.error('Unauthorized: Session expired')
+        return
+      }
+
       if (response.ok) {
         const data = await response.json()
         setBackupHistory(data.backups || [])
@@ -148,6 +157,11 @@ export default function BackupPage() {
           'Authorization': `Bearer ${token}`
         }
       })
+
+      if (response.status === 401) {
+        console.error('Unauthorized: Session expired')
+        return
+      }
 
       if (response.ok) {
         const data = await response.json()
