@@ -119,25 +119,29 @@ export default function StudentDetailsPage() {
       setLoading(true)
       setError('')
 
+      console.log('Loading student with ID:', id)
+
       // Load student from enrollments view
       const { data: studentRecords, error: studentError } = await db
         .from('enrollments')
         .select('*')
         .eq('id', id)
 
+      console.log('Student query result:', { data: studentRecords, error: studentError })
+
       const studentData = studentRecords?.[0]
 
-      // Handle student not found without logging as error
+      // Handle student not found
       if (studentError) {
-        if (studentError.status !== 404 && studentError.message !== 'No rows found') {
-          console.error('Error loading student details:', studentError)
-        }
+        console.error('Error loading student details:', studentError)
+        setError(studentError.message || 'Failed to load student')
         setStudent(null)
         setLoading(false)
         return
       }
 
       if (!studentData) {
+        console.warn('No student found with ID:', id)
         setStudent(null)
         setLoading(false)
         return
@@ -410,8 +414,8 @@ export default function StudentDetailsPage() {
           <div className="flex items-start gap-4">
             <div className="w-20 h-20 bg-art-indigo/10 rounded-full flex items-center justify-center">
               <span className="text-3xl font-bold text-art-indigo">
-                {student.student_first_name[0]}
-                {student.student_last_name[0]}
+                {student.student_first_name?.[0] || ''}
+                {student.student_last_name?.[0] || ''}
               </span>
             </div>
             <div>
